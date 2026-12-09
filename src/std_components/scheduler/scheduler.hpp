@@ -24,23 +24,47 @@
 #define SINUCA3_STD_COMPONENTS_SCHEDULER_SCHEDULER_HPP_
 
 #include "std_components/renaming/renaming.hpp"
-#include "utils/circular_buffer.hpp"
+#include "std_components/scheduler/issue_queue.hpp"
+
+#include <vector>
+
+const unsigned int DEFAULT_ISSUE_QUEUE_SIZE = 16;
+const unsigned int DEFAULT_EXECUTION_LATENCY = 1;
+const unsigned int DEFAULT_ISSUE_WIDTH = 1;
+
+struct SchedulerExecution {
+    SchedulerPacket packet;
+    unsigned int remainingCycles;
+    unsigned int connectionID;
+};
 
 /** @brief Buffers renamed instructions for future selection and issue. */
 class Scheduler : public Component<SchedulerPacket> {
-
   private:
-    CircularBuffer issueQueue;
+    IssueQueue readyQueue;
+    std::vector<SchedulerExecution> executions;
     unsigned long numberOfInstructions;
+    unsigned long numberOfExecutedInstructions;
+    unsigned int executionLatency;
+    unsigned int issueWidth;
 
+    /** @brief Receives instructions and stores them in the issue queue. */
     void ReceiveInstructions();
+    /** @brief Completes instructions whose simulated execution ended. */
+    void CompleteExecutions();
+    /** @brief Moves ready instructions into simulated execution. */
+    void IssueReadyInstructions();
 
   public:
-    inline Scheduler() : numberOfInstructions(0) {}
+    inline Scheduler()
+        : numberOfInstructions(0),
+          numberOfExecutedInstructions(0),
+          executionLatency(DEFAULT_EXECUTION_LATENCY),
+          issueWidth(DEFAULT_ISSUE_WIDTH) {}
 
     /** @brief Initializes the issue queue. */
     virtual int Configure(Config config);
-    /** @brief Receives instructions each cycle; issue is not implemented yet. */
+    /** @brief Receives, issues, executes, and writes back instructions. */
     virtual void Clock();
     /** @brief Prints the number of instructions received. */
     virtual void PrintStatistics();
@@ -48,4 +72,4 @@ class Scheduler : public Component<SchedulerPacket> {
     virtual ~Scheduler() {}
 };
 
-#endif _
+#endif  // SINUCA3_STD_COMPONENTS_SCHEDULER_SCHEDULER_HPP_

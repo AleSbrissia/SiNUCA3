@@ -1,5 +1,5 @@
 //
-// Copyright (C) 2024  HiPES - Universidade Federal do Paraná
+// Copyright (C) 2026  HiPES - Universidade Federal do Paraná
 //
 // This program is free software: you can redistribute it and/or modify
 // it under the terms of the GNU General Public License as published by
@@ -14,51 +14,68 @@
 // You should have received a copy of the GNU General Public License
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 //
+
+/**
+ * @file issue_queue.cpp
+ * @brief Implementation of the scheduler issue queue.
+ */
+
 #include "issue_queue.hpp"
 
 #include <cstring>
 
-#include "engine/default_packets.hpp"
+int IssueQueue::Allocate(unsigned int size) {
+    if (size == 0) size = 16;
 
+    this->entries = new SchedulerPacket[size];
+    if (this->entries == NULL) return 1;
 
-int IssueQueue::Enqueue(IqEntry input) {
-    if(this->isFull()) return -1;
-
-    int idx = this->tail;
-    this->iq[idx] = input;
-    ++this->occupation;
-    ++this->tail;
-
-    if (this->tail == this->iqSize) {
-        this->tail = 0 ;
-    }
-
-    return idx;
-}
-
-int IssueQueue::Dequeue(IqEntry *output) {
-    if(!(this->IsEmpty())) {
-        memcpy
-
-
-
-int GetFirstElement(IqEntry *output);
-int GetNextElement(IqEntry *output);
-void Pop();
-
-int IssueQueue::Allocate(int sizeOfIq) {
-    if (sizeOfIq <= 0) {
-        this->IqSize = defaultIqSize;
-    } else {
-        this->IqSize = sizeOfIq;
-    };
-
-    this->iq = new IqEntry[this->iqSize]();
-    this->iqEntrySize = sizeof(IqEntry);
-    if (!(this->iq)) return 1;
-
+    this->capacity = size;
+    this->occupation = 0;
     return 0;
 }
 
-int GetPriorityInstruction(/*implement*/);
+bool IssueQueue::IsFull() const {
+    return this->occupation == this->capacity;
+}
 
+bool IssueQueue::IsEmpty() const {
+    return this->occupation == 0;
+}
+
+unsigned int IssueQueue::GetOccupation() const {
+    return this->occupation;
+}
+
+int IssueQueue::Enqueue(const SchedulerPacket* packet) {
+    if (packet == NULL || this->IsFull()) return 1;
+
+    this->entries[this->occupation] = *packet;
+    ++this->occupation;
+    return 0;
+}
+
+int IssueQueue::SelectReady(SchedulerPacket* packet) {
+    if (packet == NULL) return 1;
+
+    for (unsigned int i = 0; i < this->occupation; ++i) {
+        SchedulerPacket* candidate = &this->entries[i];
+        if (!candidate->source1Ready || !candidate->source2Ready) continue;
+
+        *packet = *candidate;
+        for (unsigned int j = i + 1; j < this->occupation; ++j)
+            this->entries[j - 1] = this->entries[j];
+
+        --this->occupation;
+        return 0;
+    }
+
+    return 1;
+}
+
+IssueQueue::~IssueQueue() {
+    delete[] this->entries;
+    this->entries = NULL;
+    this->capacity = 0;
+    this->occupation = 0;
+}

@@ -1,8 +1,5 @@
-#ifndef SINUCA3_ISSUE_QUEUE_HPP_
-#define SINUCA3_ISSUE_QUEUE_HPP_
-
 //
-// Copyright (C) 2024  HiPES - Universidade Federal do Paraná
+// Copyright (C) 2026  HiPES - Universidade Federal do Paraná
 //
 // This program is free software: you can redistribute it and/or modify
 // it under the terms of the GNU General Public License as published by
@@ -18,51 +15,40 @@
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 //
 
-#include <cstring>
+/**
+ * @file issue_queue.hpp
+ * @brief Issue queue used by the scheduler.
+ */
 
-#include "engine/default_packets.hpp"
+#ifndef SINUCA3_STD_COMPONENTS_SCHEDULER_ISSUE_QUEUE_HPP_
+#define SINUCA3_STD_COMPONENTS_SCHEDULER_ISSUE_QUEUE_HPP_
 
-//Inprove this, find a better way to the lower bound 
-const int defaultQueueSize = MAX_REGISTERS;
+#include "std_components/renaming/renaming.hpp"
 
+/**
+ * @brief Stores scheduler requests until their operands are ready.
+ * @details The queue is intentionally small and explicit so that the
+ * selection policy can be replaced by a more detailed implementation later.
+ */
 class IssueQueue {
   private:
-    typedef struct {
-        InstrucionPacket instruction;
-        unsigned int destReg;
-        unsigned int sourceReg1;
-        unsigned int sourceReg2;
-        bool isFloat;
-    } IqEntry;
-
-    unsigned int iqSize;
-    unsigned int head, tail;
+    SchedulerPacket* entries;
+    unsigned int capacity;
     unsigned int occupation;
-    unsigned int iqEntrySize;
-    IssueEntry* iq;
-
-    int Enqueue(IqEntry input);
-
-    int Dequeue(IqEntry *output);
-    int GetFirstElement(IqEntry *output);
-    int GetNextElement(IqEntry *output);
-    void Pop();
 
   public:
-    IssueQueue() 
-        : iqSize(0), iqEntrySize(0), head(0), tail(0), occupation(0) {}
+    IssueQueue()
+        : entries(NULL), capacity(0), occupation(0) {}
 
-    inline bool IsFull() { return this->occupation == this->iqSize}
-    inline bool IsEmpty() { return this->occupation == 0}
+    int Allocate(unsigned int size);
+    bool IsFull() const;
+    bool IsEmpty() const;
+    unsigned int GetOccupation() const;
 
-    int Allocate(int sizeOfIq);
-    int GetPriorityInstruction(/*implement*/);
+    int Enqueue(const SchedulerPacket* packet);
+    int SelectReady(SchedulerPacket* packet);
 
-    ~IssueQueue() {
-        this->iqSize = 0;
-        if (iq) delete[] iq;
-        iq = NULL;
-    };
+    ~IssueQueue();
 };
 
-#endif
+#endif  // SINUCA3_STD_COMPONENTS_SCHEDULER_ISSUE_QUEUE_HPP_
