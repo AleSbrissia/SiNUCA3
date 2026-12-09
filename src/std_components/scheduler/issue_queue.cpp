@@ -58,9 +58,10 @@ int IssueQueue::Enqueue(const SchedulerPacket* packet) {
 int IssueQueue::SelectReady(SchedulerPacket* packet) {
     if (packet == NULL) return 1;
 
+    // O(n) should improve to O(1) with a better data structure
     for (unsigned int i = 0; i < this->occupation; ++i) {
         SchedulerPacket* candidate = &this->entries[i];
-        if (!candidate->source1Ready || !candidate->source2Ready) continue;
+        if (!candidate->data.source1Ready || !candidate->data.source2Ready) continue;
 
         *packet = *candidate;
         for (unsigned int j = i + 1; j < this->occupation; ++j)

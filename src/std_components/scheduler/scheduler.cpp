@@ -33,6 +33,8 @@ int Scheduler::Configure(Config config) {
     config.Integer("executionLatency", &latency, false);
     config.Integer("issueWidth", &width, false);
 
+    this->renamingId = this->renaming->Connect(0);
+
     if (queueSize <= 0)
         return config.Error("issueQueueSize", "must be > 0");
     if (latency <= 0)
@@ -43,21 +45,63 @@ int Scheduler::Configure(Config config) {
     this->executionLatency = (unsigned int)latency;
     this->issueWidth = (unsigned int)width;
 
-    if (this->readyQueue.Allocate((unsigned int)queueSize)) return 1;
+    if (this->issueQueue.Allocate((unsigned int)queueSize)) return 1;
     return 0;
 }
 
-void Scheduler::ReceiveInstructions() {
+void Scheduler::PacketBuffering() {
+    SchedulerPacket packet;
     long numberOfConnections = this->GetNumberOfConnections();
+
     for (long i = 0; i < numberOfConnections; ++i) {
-        SchedulerPacket packet;
-        while (this->ReceiveRequestFromConnection(i, &packet) == 0) {
-            if (this->readyQueue.Enqueue(&packet)) {
-                SINUCA3_WARNING_PRINTF(
-                    "Scheduler issue queue is full; request was dropped.\n");
-                continue;
-            }
-            ++this->numberOfInstructions;
+        while (this->ReceiveResponse(i, &packet) == 0)
+            this->packets.Enqueue(&packet);
+    }
+}
+
+int Scheduler::DispatchInstructions(SchedulerPacket packet) {
+
+    if(this->issueQueue.IsFull()) return 1;
+
+    if (this->issueQueue.Enqueue(&packet)) {
+        SINUCA3_WARNING_PRINTF(
+            "Scheduler issue queue is full; request was dropped.\n");
+        return 1;
+        // ARRUMAR ISSUE QUEUE PARA NÃO DROPAR INSTRUÇÕES
+    }
+    ++this->numberOfInstructions;
+
+    return 0;
+}
+
+void Scheduler::PacketHandler() {
+    SchedulerPacket packet;
+    bool running = true;
+
+    while (!this->packets.IsEmpty() && running) {
+        this->packets.GetFirstElement(&packet);
+
+        switch (packet.type) {
+            
+            case SCHEDULER:
+
+                if(!DispatchInstructions(packet)) {
+                    this->packets.Pop();
+                } 
+                else {
+                    running = false;
+                }
+
+                break;
+
+            case STALL:
+                
+                // Shoud stall all the pipeline
+
+                break;
+
+            default:
+                break;
         }
     }
 }
@@ -72,10 +116,8 @@ void Scheduler::CompleteExecutions() {
             continue;
         }
 
-        /* The request packet is used as the write-back skeleton. The
-         * receiving Renaming side can later refine this into a dedicated
-         * write-back packet without changing the execution model. */
-        if (this->SendResponseToConnection(execution.connectionID,
+        //logica de Wb & bypass ainda falta implementar 
+        if (this->SendResponseToConnection(this->renamingId,
                                            &execution.packet) != 0) {
             ++i;
             continue;
@@ -91,19 +133,21 @@ void Scheduler::IssueReadyInstructions() {
     // O(n) should improve to O(1) with a better data structure
     while (issued < this->issueWidth) {
         SchedulerPacket packet;
-        if (this->readyQueue.SelectReady(&packet)) break;
+        if (this->issueQueue.SelectReady(&packet)) break;
 
         SchedulerExecution execution;
         execution.packet = packet;
         execution.remainingCycles = this->executionLatency;
-        execution.connectionID = 0;
+
+        execution.connectionID = this->executions.size();
         this->executions.push_back(execution);
         ++issued;
     }
 }
 
 void Scheduler::Clock() {
-    this->ReceiveInstructions();
+    this->PacketBuffering();
+    this->PacketHandler();
     this->CompleteExecutions();
     this->IssueReadyInstructions();
 }

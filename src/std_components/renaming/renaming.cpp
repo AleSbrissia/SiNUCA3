@@ -214,6 +214,18 @@ void Renaming::PacketHandler() {
                 }
 
                 break;
+            
+            case SCHEDULER:
+
+                // Should deal with the results of executions 
+
+                break;
+
+            case STALL:
+                
+                // Shoud stall all the pipeline
+
+                break;
 
             default:
                 break;
@@ -241,13 +253,13 @@ void Renaming::RobDispatcher() {
                 this->rob.DispatchInstruction(rbx);
 
                 SchedulerPacket request;
-                request.instruction = packet;
-                request.robIndex = rbx;
-                request.destination = newprd;
-                request.source1 = spr1;
-                request.source2 = spr2;
-                request.source1Ready = !this->intBusyTable.GetBin(spr1);
-                request.source2Ready = !this->intBusyTable.GetBin(spr2);
+                request.data.instruction = packet;
+                request.data.robIndex = rbx;
+                request.data.destination = newprd;
+                request.data.source1 = spr1;
+                request.data.source2 = spr2;
+                request.data.source1Ready = !this->intBusyTable.GetBin(spr1);
+                request.data.source2Ready = !this->intBusyTable.GetBin(spr2);
 
                 if (this->scheduler->SendRequest(this->schedulerID, &request) != 0)
                     break;

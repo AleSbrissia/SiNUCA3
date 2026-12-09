@@ -33,7 +33,7 @@ const int MAP_MAX_SIZE = MAX_REGISTERS;
 const int DEFAULT_INT_PHYSICAL_REGISTERS = 96;
 const int DEFAULT_FP_PHYSICAL_REGISTERS = 64;
 
-enum RenamingPacketType { RENAME };
+enum RenamingPacketType { RENAME, SCHEDULER, STALL };
 
 struct RenamingPacket {
     union {
@@ -43,13 +43,16 @@ struct RenamingPacket {
 };
 
 struct SchedulerPacket {
-    InstructionPacket instruction;
-    unsigned int robIndex;
-    unsigned int destination;
-    unsigned int source1;
-    unsigned int source2;
-    bool source1Ready;
-    bool source2Ready;
+    union {
+        InstructionPacket instruction;
+        unsigned int robIndex;
+        unsigned int destination;
+        unsigned int source1;
+        unsigned int source2;
+        bool source1Ready;
+        bool source2Ready;
+    } data;
+    RenamingPacketType type;
 };
 
 /**

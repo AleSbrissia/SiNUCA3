@@ -41,18 +41,21 @@ struct SchedulerExecution {
 /** @brief Buffers renamed instructions for future selection and issue. */
 class Scheduler : public Component<SchedulerPacket> {
   private:
-    IssueQueue readyQueue;
+    IssueQueue issueQueue;
     std::vector<SchedulerExecution> executions;
     unsigned long numberOfInstructions;
     unsigned long numberOfExecutedInstructions;
     unsigned int executionLatency;
     unsigned int issueWidth;
 
-    /** @brief Receives instructions and stores them in the issue queue. */
-    void ReceiveInstructions();
-    /** @brief Completes instructions whose simulated execution ended. */
+    CircularBuffer packets;
+    Renaming* renaming;
+    unsigned int renamingId;
+
+    void PacketHandler();
+    void PacketBuffering();
+    int DispatchInstructions(SchedulerPacket packet);
     void CompleteExecutions();
-    /** @brief Moves ready instructions into simulated execution. */
     void IssueReadyInstructions();
 
   public:
@@ -60,13 +63,12 @@ class Scheduler : public Component<SchedulerPacket> {
         : numberOfInstructions(0),
           numberOfExecutedInstructions(0),
           executionLatency(DEFAULT_EXECUTION_LATENCY),
-          issueWidth(DEFAULT_ISSUE_WIDTH) {}
+          issueWidth(DEFAULT_ISSUE_WIDTH),
+          renaming(NULL), 
+          renamingId(-1) {}
 
-    /** @brief Initializes the issue queue. */
     virtual int Configure(Config config);
-    /** @brief Receives, issues, executes, and writes back instructions. */
     virtual void Clock();
-    /** @brief Prints the number of instructions received. */
     virtual void PrintStatistics();
 
     virtual ~Scheduler() {}
