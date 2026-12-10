@@ -17,7 +17,7 @@
 
 /**
  * @file scheduler.cpp
- * @brief Basic scheduler implementation.
+ * @brief Scheduler implementation.
  */
 
 #include "scheduler.hpp"
@@ -32,6 +32,9 @@ int Scheduler::Configure(Config config) {
     config.Integer("issueQueueSize", &queueSize, false);
     config.Integer("executionLatency", &latency, false);
     config.Integer("issueWidth", &width, false);
+
+    if (config.ComponentReference("Renaming", &this->renaming, true))
+        return 1;
 
     this->renamingId = this->renaming->Connect(0);
 
@@ -67,7 +70,6 @@ int Scheduler::DispatchInstructions(SchedulerPacket packet) {
         SINUCA3_WARNING_PRINTF(
             "Scheduler issue queue is full; request was dropped.\n");
         return 1;
-        // ARRUMAR ISSUE QUEUE PARA NÃO DROPAR INSTRUÇÕES
     }
     ++this->numberOfInstructions;
 
@@ -90,13 +92,9 @@ void Scheduler::PacketHandler() {
                 } 
                 else {
                     running = false;
+                    // Should stall the pipeline 
+
                 }
-
-                break;
-
-            case STALL:
-                
-                // Shoud stall all the pipeline
 
                 break;
 
@@ -119,6 +117,9 @@ void Scheduler::CompleteExecutions() {
         //logica de Wb & bypass ainda falta implementar 
         if (this->SendResponseToConnection(this->renamingId,
                                            &execution.packet) != 0) {
+            
+            this->issueQueue.UpdateQueue(execution.packet.data.destination) ;
+
             ++i;
             continue;
         }

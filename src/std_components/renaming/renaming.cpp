@@ -221,12 +221,6 @@ void Renaming::PacketHandler() {
 
                 break;
 
-            case STALL:
-                
-                // Shoud stall all the pipeline
-
-                break;
-
             default:
                 break;
         }

@@ -47,6 +47,7 @@ class IssueQueue {
 
     int Enqueue(const SchedulerPacket* packet);
     int SelectReady(SchedulerPacket* packet);
+    int UpdateQueue(const unsigned int destination);
 
     ~IssueQueue();
 };

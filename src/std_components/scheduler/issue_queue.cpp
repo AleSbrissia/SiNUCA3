@@ -61,7 +61,8 @@ int IssueQueue::SelectReady(SchedulerPacket* packet) {
     // O(n) should improve to O(1) with a better data structure
     for (unsigned int i = 0; i < this->occupation; ++i) {
         SchedulerPacket* candidate = &this->entries[i];
-        if (!candidate->data.source1Ready || !candidate->data.source2Ready) continue;
+        if (!candidate->data.source1Ready || !candidate->data.source2Ready)
+            continue;
 
         *packet = *candidate;
         for (unsigned int j = i + 1; j < this->occupation; ++j)
@@ -72,6 +73,23 @@ int IssueQueue::SelectReady(SchedulerPacket* packet) {
     }
 
     return 1;
+}
+
+int IssueQueue::UpdateQueue(const unsigned int destination) {
+    if(this->IsEmpty()) return 0;
+
+    // O(n) should improve 
+    for (unsigned int i = 0; i < this->occupation; i++) {
+
+        if (this->entries[i].data.source1 == destination) {
+            this->entries[i].data.source1Ready = true;
+        }
+        if (this->entries[i].data.source2 == destination) {
+            this->entries[i].data.source2Ready = true;
+        }
+    }
+    
+    return 0;
 }
 
 IssueQueue::~IssueQueue() {

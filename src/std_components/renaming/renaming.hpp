@@ -34,6 +34,7 @@ const int DEFAULT_INT_PHYSICAL_REGISTERS = 96;
 const int DEFAULT_FP_PHYSICAL_REGISTERS = 64;
 
 enum RenamingPacketType { RENAME, SCHEDULER, STALL };
+enum SchedulerPacketType { RENAME, SCHEDULER, STALL };
 
 struct RenamingPacket {
     union {
@@ -52,7 +53,7 @@ struct SchedulerPacket {
         bool source1Ready;
         bool source2Ready;
     } data;
-    RenamingPacketType type;
+    SchedulerPacketType type;
 };
 
 /**

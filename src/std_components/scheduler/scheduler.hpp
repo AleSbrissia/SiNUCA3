@@ -28,7 +28,7 @@
 
 #include <vector>
 
-const unsigned int DEFAULT_ISSUE_QUEUE_SIZE = 16;
+const unsigned int DEFAULT_ISSUE_QUEUE_SIZE = 32;
 const unsigned int DEFAULT_EXECUTION_LATENCY = 1;
 const unsigned int DEFAULT_ISSUE_WIDTH = 1;
 
