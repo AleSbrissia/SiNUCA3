@@ -25,6 +25,7 @@
 #include "engine/default_packets.hpp"
 #include "std_components/fetch/boom_fetch.hpp"
 #include "std_components/renaming/reorder_buffer.hpp"
+#include "std_components/scheduler/scheduler.hpp"
 #include "utils/binary_table.hpp"
 #include "utils/circular_buffer.hpp"
 #include "utils/logger.hpp"
@@ -33,8 +34,9 @@ const int MAP_MAX_SIZE = MAX_REGISTERS;
 const int DEFAULT_INT_PHYSICAL_REGISTERS = 96;
 const int DEFAULT_FP_PHYSICAL_REGISTERS = 64;
 
-enum RenamingPacketType { RENAME, SCHEDULER, STALL };
-enum SchedulerPacketType { RENAME, SCHEDULER, STALL };
+enum RenamingPacketType {
+    RequestRenaming
+};
 
 struct RenamingPacket {
     union {
@@ -43,18 +45,6 @@ struct RenamingPacket {
     RenamingPacketType type;
 };
 
-struct SchedulerPacket {
-    union {
-        InstructionPacket instruction;
-        unsigned int robIndex;
-        unsigned int destination;
-        unsigned int source1;
-        unsigned int source2;
-        bool source1Ready;
-        bool source2Ready;
-    } data;
-    SchedulerPacketType type;
-};
 
 /**
  * @brief The Renaming Component is responsible for handling with
@@ -86,7 +76,6 @@ class Renaming : public Component<RenamingPacket> {
     unsigned int MapRegister(Register reg);
     int RenameInstruction(const InstructionPacket packet);
 
-    void PacketBuffering();
     void PacketHandler();
     void RobDispatcher();
 

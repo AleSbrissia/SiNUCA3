@@ -32,6 +32,21 @@ const unsigned int DEFAULT_ISSUE_QUEUE_SIZE = 32;
 const unsigned int DEFAULT_EXECUTION_LATENCY = 1;
 const unsigned int DEFAULT_ISSUE_WIDTH = 1;
 
+enum SchedulerPacketType { RENAME, SCHEDULER, STALL };
+
+struct SchedulerPacket {
+    union {
+        InstructionPacket instruction;
+        unsigned int robIndex;
+        unsigned int destination;
+        unsigned int source1;
+        unsigned int source2;
+        bool source1Ready;
+        bool source2Ready;
+    } data;
+    SchedulerPacketType type;
+};
+
 struct SchedulerExecution {
     SchedulerPacket packet;
     unsigned int remainingCycles;

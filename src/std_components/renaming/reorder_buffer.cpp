@@ -120,17 +120,15 @@ int ReorderBuffer::Allocate(int sizeOfRob) {
     return 0;
 }
 
-int ReorderBuffer::Insert(const InstructionPacket instruction,
-                          unsigned int newprd, unsigned int oldprd,
-                          unsigned int spr1, unsigned int spr2, bool isFloat) {
+int ReorderBuffer::Insert(RobPacket packet) {
     RobEntry newRobEntry;
 
-    newRobEntry.instruction = instruction;
-    newRobEntry.newPhysicalRegisterD = newprd;
-    newRobEntry.oldPhysicalRegisterD = oldprd;
-    newRobEntry.sourcePhysicalRegister1 = spr1;
-    newRobEntry.sourcePhysicalRegister2 = spr2;
-    newRobEntry.isFloat = isFloat;
+    newRobEntry.instruction = packet.data.requestInsert.instruction;
+    newRobEntry.newPhysicalRegisterD = packet.data.requestInsert.newprd;
+    newRobEntry.oldPhysicalRegisterD = packet.data.requestInsert.oldprd;
+    newRobEntry.sourcePhysicalRegister1 = packet.data.requestInsert.spr1;
+    newRobEntry.sourcePhysicalRegister2 = packet.data.requestInsert.spr2;
+    newRobEntry.isFloat = packet.data.requestInsert.isFloat;
     newRobEntry.dispatched = false;
     newRobEntry.executed = false;
     newRobEntry.valid = true;

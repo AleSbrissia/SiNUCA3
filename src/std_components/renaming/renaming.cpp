@@ -162,7 +162,8 @@ int Renaming::RenameInstruction(const InstructionPacket packet) {
         this->intFreeTable.ResetBin(newprd);
         this->intBusyTable.SetBin(newprd);
         this->mapTable[rd.val] = newprd;
-        this->rob.Insert(packet, newprd, oldprd, spr1, spr2, false);
+        
+        //this->rob.Insert(packet, newprd, oldprd, spr1, spr2, false);
         return 0;
     }
 
@@ -182,47 +183,29 @@ int Renaming::RenameInstruction(const InstructionPacket packet) {
     return 0;
 }
 
-void Renaming::PacketBuffering() {
-    RenamingPacket packet;
-    long numberOfConnections = this->GetNumberOfConnections();
-
-    for (long i = 0; i < numberOfConnections; ++i) {
-        while (this->ReceiveResponse(i, &packet) == 0)
-            this->packets.Enqueue(&packet);
-    }
-}
-
 void Renaming::PacketHandler() {
+    /* TODO: Process buffered requests and responses. */
+    long numberOfConnections = this->GetNumberOfConnections();
     RenamingPacket packet;
-    bool running = true;
+    for (long i = 0; i < numberOfConnections; ++i) {
+        while (this->ReceiveRequestFromConnection(i, &packet) == 0) {
+            switch (packet.type) {
+                case RequestRenaming:
+                    /*
+                    * Check if was possible to allocate an entry in rob or exists
+                    * free registers.
+                    */
+                    if (!(this->RenameInstruction(packet.data.instruction))) {
+                        SINUCA3_WARNING_PRINTF(
+                            "Error Renaming instruction.\n");
+                    }
+                    //resolver isso, deveria dar stall 
 
-    while (!this->packets.IsEmpty() && running) {
-        this->packets.GetFirstElement(&packet);
 
-        switch (packet.type) {
-            case RENAME:
-                /*
-                 * Check if was possible to allocate an entry in rob or exists
-                 * free registers.
-                 */
-                if (!(this->RenameInstruction(packet.data.instruction))) {
-                    this->packets.Pop();
-
-                } else {
-                    // Should sent a stall message for the fetcher.
-                    running = false;
-                }
-
-                break;
-            
-            case SCHEDULER:
-
-                // Should deal with the results of executions 
-
-                break;
-
-            default:
-                break;
+                default:
+                    SINUCA3_WARNING_PRINTF(
+                        "Connection %ld send a invalid message to Renaming.\n", i);
+            }
         }
     }
 }
@@ -269,7 +252,6 @@ void Renaming::RobDispatcher() {
 }
 
 void Renaming::Clock() {
-    this->PacketBuffering();
     this->PacketHandler();
     this->RobDispatcher();
 }

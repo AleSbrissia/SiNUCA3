@@ -21,6 +21,7 @@
 #include <cstring>
 
 #include "engine/default_packets.hpp"
+#include "std_components/renaming/rob_component.hpp"
 
 const int defaultBufferSize = MAX_REGISTERS;
 
@@ -118,9 +119,7 @@ class ReorderBuffer {
      * @param isFloat 1 if uses floating-point registers
      * @return -1 if the RoB is full, otherwise, the rob idx.
      */
-    int Insert(const InstructionPacket instruction, unsigned int newprd,
-               unsigned int oldprd, unsigned int spr1, unsigned int spr2,
-               bool isFloat);
+    int Insert(RobPacket packet);
 
     /**
      * @brief Mark a RoB entry as executed.
