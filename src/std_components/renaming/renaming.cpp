@@ -107,45 +107,64 @@ unsigned int Renaming::MapRegister(Register reg) {
     return 0;
 }
 
+/*
+ * Travel the mapTable Searching for 'reg', 
+ * return the index of the mapTable
+ */
 unsigned int Renaming::LookupRegister(Register reg) {
-    std::map<unsigned short, unsigned int>::iterator it =
-        this->mapTable.find(reg.val);
-    if (it != this->mapTable.end()) return it->second;
+    if (this->mapTable.count(reg.val) > 0)
+        return this->mapTable[reg.val];
 
+    /* The register is not mapped. */
     return this->MapRegister(reg);
 }
 
+
 int Renaming::RenameInstruction(const InstructionPacket packet) {
+    const StaticInstructionInfo* info = packet.staticInfo;
 
-    Register rd, rsa, rsb;
-    rd = packet.staticInfo->writtenRegsArray[0];
-    rsa = packet.staticInfo->readRegsArray[0];
-    rsb = packet.staticInfo->readRegsArray[1];
+    /* Each register is only valid when the respective operand exists. */
+    const bool hasRd = info->numberOfWriteRegs >= 1;
+    const bool hasRsa = info->numberOfReadRegs >= 1;
+    const bool hasRsb = info->numberOfReadRegs >= 2;
 
-    /*
-     * The instruction may have less than two sources. 
-     * rsa and rsb are only valid when the respective source exists.
-     */
-    const bool hasRsa = packet.staticInfo->numberOfReadRegs >= 1;
-    const bool hasRsb = packet.staticInfo->numberOfReadRegs >= 2;
+    const Register rd = info->writtenRegsArray[0];
+    const Register rsa = info->readRegsArray[0];
+    const Register rsb = info->readRegsArray[1];
 
-    if (packet.staticInfo->numberOfReadRegs > 2) {
+    /* Deal with this later, instructions with 3 sources*/
+    if (info->numberOfReadRegs > 2) {
         SINUCA3_WARNING_PRINTF(
             "Instruction %s has %d sources, only the first 2 are renamed.\n",
-            packet.staticInfo->instMnemonic,
-            packet.staticInfo->numberOfReadRegs);
+            info->instMnemonic, info->numberOfReadRegs);
     }
 
     /*
-     * A missing source stays mapped to the physical register 0, which is
-     * reserved and never busy, so it's always seen as ready.
+     * The destination defines if the instruction is integer or floating-point.
+     * Without a destination (e.g. a store), the first source defines it.
+     */
+    bool isFloat = false;
+    if (hasRd)
+        isFloat = rd.isFloat;
+    else if (hasRsa)
+        isFloat = rsa.isFloat;
+
+    /* TODO: instructions mixing integer and floating-point registers. */
+    if ((hasRsa && (bool)rsa.isFloat != isFloat) ||
+        (hasRsb && (bool)rsb.isFloat != isFloat)) {
+        SINUCA3_DEBUG_PRINTF("Instruction %s uses mixed registers.\n",
+                             info->instMnemonic);
+        return 0;
+    }
+
+    /*
+     * A missing operand stays mapped to the physical register 0, which is
+     * reserved and never busy. For an operand that exists, 0 means that there's
+     * no free physical register and the instruction must be retried.
      */
     unsigned int spr1 = 0, spr2 = 0, oldprd = 0, newprd = 0;
 
-    /*
-     * We are getting the map of the ISA registers used in this instruction. For
-     * a register that exists, 0 means that there's no free physical register.
-     */
+    /* The sources must be read before the destination is remapped. */
     if (hasRsa) {
         spr1 = this->LookupRegister(rsa);
         if (spr1 == 0) return 1;
@@ -156,117 +175,64 @@ int Renaming::RenameInstruction(const InstructionPacket packet) {
         if (spr2 == 0) return 1;
     }
 
-    oldprd = this->LookupRegister(rd);
-    if (oldprd == 0) return 1;
+    /* Searches for a new physical register only if there's a destination. */
+    if (hasRd) {
+        oldprd = this->LookupRegister(rd);
+        if (oldprd == 0) return 1;
 
-    /*
-     * Instruction only uses integer registers
-     */
-    if ((rd.isFloat == false) && (!hasRsa || rsa.isFloat == false) &&
-        (!hasRsb || rsb.isFloat == false)) {
-
-        /* Travel into the mapTable and returns a free field */
-        for (unsigned int i = 0; i < this->numIntPhysicalRegisters; ++i) {
-            if (this->intFreeTable.GetIterator() != 0 &&
-                this->intFreeTable.GetElementIterator() == true) {
-                newprd = this->intFreeTable.GetIterator();
-                break;
+        if (isFloat) {
+            for (unsigned int i = 0; i < this->numFpPhysicalRegisters; ++i) {
+                if (this->fpFreeTable.GetIterator() != 0 &&
+                    this->fpFreeTable.GetElementIterator()) {
+                    newprd = this->fpFreeTable.GetIterator();
+                    break;
+                }
+                this->fpFreeTable.Next();
             }
-
-            this->intFreeTable.Next();
+        } else {
+            for (unsigned int i = 0; i < this->numIntPhysicalRegisters; ++i) {
+                if (this->intFreeTable.GetIterator() != 0 &&
+                    this->intFreeTable.GetElementIterator()) {
+                    newprd = this->intFreeTable.GetIterator();
+                    break;
+                }
+                this->intFreeTable.Next();
+            }
         }
 
-        /*
-         * There aren't int registers available.
-         */
-        if (newprd == 0) {
-            return 1;
-        }
-
-        /*
-         * Send Pack to RoB
-        */
-        RobPacket request;
-        request.type = RobRequestInsert;
-        request.data.requestInsert.instruction = packet;
-        request.data.requestInsert.newprd = newprd;
-        request.data.requestInsert.oldprd = oldprd;
-        request.data.requestInsert.spr1 = spr1;
-        request.data.requestInsert.spr2 = spr2;
-        request.data.requestInsert.isFloat = false;
-
-        if (this->robComponent->SendRequest(this->robComponentID, &request) != 0)
-            return 1;
-
-        //deveria enviar para o scheduler tambem
-
-        /*
-         * Allocates a new physical register for this instruction.
-         * Set the physical register as busy (the value isn't ready) and not
-         * free.
-         */
-        this->intFreeTable.ResetBin(newprd);
-        this->intBusyTable.SetBin(newprd);
-        this->mapTable[rd.val] = newprd;
-
-        return 0;
+        /* There aren't physical registers available. */
+        if (newprd == 0) return 1;
     }
 
-    /*
-     * Instruction only uses floating-point registers
-     */
-    if ((rd.isFloat == true) && (!hasRsa || rsa.isFloat == true) &&
-        (!hasRsb || rsb.isFloat == true)) {
-        
-        /* Travel into the mapTable and returns a free field */
-        for (unsigned int i = 0; i < this->numFpPhysicalRegisters; ++i) {
-            if (this->fpFreeTable.GetIterator() != 0 &&
-                this->fpFreeTable.GetElementIterator() == true) {
-                newprd = this->fpFreeTable.GetIterator();
-                break;
-            }
+    RobPacket request;
+    request.type = RobRequestInsert;
+    request.data.requestInsert.instruction = packet;
+    request.data.requestInsert.newprd = newprd;
+    request.data.requestInsert.oldprd = oldprd;
+    request.data.requestInsert.spr1 = spr1;
+    request.data.requestInsert.spr2 = spr2;
+    request.data.requestInsert.isFloat = isFloat;
 
-            this->fpFreeTable.Next();
+    if (this->robComponent->SendRequest(this->robComponentID, &request) != 0)
+        return 1;
+
+    /* TODO: send to the scheduler too. */
+
+    /* Only changes the tables after the instruction was sent. */
+    if (hasRd) {
+        if (isFloat) {
+            this->fpFreeTable.ResetBin(newprd);
+            this->fpBusyTable.SetBin(newprd);
+        } else {
+            this->intFreeTable.ResetBin(newprd);
+            this->intBusyTable.SetBin(newprd);
         }
-
-        /*
-         * There aren't float registers available.
-         */
-        if (newprd == 0) {
-            return 1;
-        }
-
-        RobPacket request;
-        request.type = RobRequestInsert;
-        request.data.requestInsert.instruction = packet;
-        request.data.requestInsert.newprd = newprd;
-        request.data.requestInsert.oldprd = oldprd;
-        request.data.requestInsert.spr1 = spr1;
-        request.data.requestInsert.spr2 = spr2;
-        request.data.requestInsert.isFloat = true;
-
-        if (this->robComponent->SendRequest(this->robComponentID, &request) != 0)
-            return 1;
-
-        //deveria enviar para o scheduler tambem
-
-        /*
-         * Allocates a new physical register for this instruction.
-         * Set the physical register as busy (the value isn't ready) and not
-         * free.
-         */
-        this->fpFreeTable.ResetBin(newprd);
-        this->fpBusyTable.SetBin(newprd);
         this->mapTable[rd.val] = newprd;
-
-        return 0;
     }
-
-    SINUCA3_DEBUG_PRINTF("A instrução %s utiliza registradores mistos\n",
-                         packet.staticInfo->instMnemonic);
 
     return 0;
 }
+
 
 void Renaming::PacketHandler() {
     /* TODO: Process buffered requests and responses. */
