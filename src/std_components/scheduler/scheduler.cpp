@@ -22,6 +22,7 @@
 
 #include "scheduler.hpp"
 
+#include "std_components/renaming/renaming.hpp"
 #include "utils/logger.hpp"
 
 int Scheduler::Configure(Config config) {

@@ -23,7 +23,7 @@
 #ifndef SINUCA3_STD_COMPONENTS_SCHEDULER_ISSUE_QUEUE_HPP_
 #define SINUCA3_STD_COMPONENTS_SCHEDULER_ISSUE_QUEUE_HPP_
 
-#include "std_components/renaming/renaming.hpp"
+#include "engine/default_packets.hpp"
 
 /**
  * @brief Stores scheduler requests until their operands are ready.

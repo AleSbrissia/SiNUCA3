@@ -25,36 +25,9 @@
 
 #include "config/config.hpp"
 #include "engine/component.hpp"
-#include "std_components/renaming/reorder_buffer.hpp"
 #include "engine/default_packets.hpp"
+#include "std_components/renaming/reorder_buffer.hpp"
 #include "utils/circular_buffer.hpp"
-
-enum RobPacketType {  
-    RobRequestInsert,
-    RobRequestFlush,
-    RobResponseSetExecuted
-
-};
-
-
-struct RobPacket {
-
-    union {
-        struct {
-            InstructionPacket instruction; 
-            unsigned int newprd;
-            unsigned int oldprd;
-            unsigned int spr1;
-            unsigned int spr2;
-            bool isFloat;
-        } requestInsert;
-        struct {
-            unsigned int RobIdx;
-        } responseSetExecuted;
-
-    } data;
-    RobPacketType type; 
-};
 
 /**
  * @brief Component wrapper around ReorderBuffer.

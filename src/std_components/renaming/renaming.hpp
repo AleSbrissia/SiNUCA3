@@ -24,7 +24,6 @@
 #include "engine/component.hpp"
 #include "engine/default_packets.hpp"
 #include "std_components/fetch/boom_fetch.hpp"
-#include "std_components/renaming/reorder_buffer.hpp"
 #include "std_components/scheduler/scheduler.hpp"
 #include "utils/binary_table.hpp"
 #include "utils/circular_buffer.hpp"
@@ -55,7 +54,9 @@ struct RenamingPacket {
 class Renaming : public Component<RenamingPacket> {
   private:
     BoomFetch* fetcher;
+    Component<RobPacket>* robComponent;
     Component<SchedulerPacket>* scheduler;
+    int robComponentID;
     unsigned int schedulerID;
 
     std::map<unsigned short, unsigned int> mapTable;
@@ -63,33 +64,29 @@ class Renaming : public Component<RenamingPacket> {
     BinaryTable fpBusyTable;
     BinaryTable intFreeTable;
     BinaryTable fpFreeTable;
-    ReorderBuffer rob;
-    CircularBuffer packets;
 
     unsigned int fetcherID;
     unsigned int numMapRegisters;
     unsigned int numIntPhysicalRegisters;
     unsigned int numFpPhysicalRegisters;
     unsigned int totalPhysicalRegisters;
-    unsigned int robSize;
-
     unsigned int MapRegister(Register reg);
     int RenameInstruction(const InstructionPacket packet);
 
     void PacketHandler();
-    void RobDispatcher();
 
   public:
     Renaming()
         : fetcher(NULL),
+          robComponent(NULL),
           scheduler(NULL),
+          robComponentID(-1),
           schedulerID(1),
           fetcherID(-1),
           numMapRegisters(MAP_MAX_SIZE),
           numIntPhysicalRegisters(0),
           numFpPhysicalRegisters(0),
-          totalPhysicalRegisters(0),
-          robSize(0) {}
+          totalPhysicalRegisters(0) {}
 
     virtual int Configure(Config config);
     virtual void Clock();

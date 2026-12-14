@@ -77,7 +77,7 @@ int ReorderBuffer::GetFirstElement(RobEntry* output) {
 int ReorderBuffer::GetNextElement(RobEntry* output) {
     if (!this->IsEmpty()) {
         unsigned int idx = (this->start + this->ptr + 1) % this->robSize;
-        if (idx <= this->end) {
+        if (idx <= this->occupation) {
             this->ptr++;
             void* memoryAddress = (this->rob) + (idx * this->robEntrySize);
             memcpy(output, memoryAddress, this->robEntrySize);
@@ -121,6 +121,8 @@ int ReorderBuffer::Allocate(int sizeOfRob) {
 }
 
 int ReorderBuffer::Insert(RobPacket packet) {
+    if(this->IsFull()) return 1; 
+
     RobEntry newRobEntry;
 
     newRobEntry.instruction = packet.data.requestInsert.instruction;

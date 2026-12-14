@@ -34,6 +34,7 @@
 #include <std_components/execute/simple_execution_unit.hpp>
 #include <std_components/fetch/boom_fetch.hpp>
 #include <std_components/fetch/fetcher.hpp>
+#include <std_components/renaming/rob_component.hpp>
 #include <std_components/memory/itlb.hpp>
 #include <std_components/memory/simple_instruction_memory.hpp>
 #include <std_components/memory/simple_memory.hpp>
@@ -61,6 +62,7 @@ Linkable* CreateDefaultComponentByClass(const char* name) {
     COMPONENT(InstructionQueue);
     COMPONENT(Fetcher);
     COMPONENT(BoomFetch);
+    COMPONENT(RobComponent);
     COMPONENT(SimpleExecutionUnit);
     COMPONENT(HardwiredPredictor);
     COMPONENT(iTLB);

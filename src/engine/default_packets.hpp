@@ -117,6 +117,48 @@ struct InstructionPacket {
                              buffers the next instruction. */
 };
 
+/** @brief Operations exchanged with the Reorder Buffer component. */
+enum RobPacketType {
+    RobRequestInsert,
+    RobRequestFlush,
+    RobResponseSetExecuted
+};
+
+/** @brief Message exchanged between Renaming and the Reorder Buffer. */
+struct RobPacket {
+    union {
+        struct {
+            InstructionPacket instruction;
+            unsigned int newprd;
+            unsigned int oldprd;
+            unsigned int spr1;
+            unsigned int spr2;
+            bool isFloat;
+        } requestInsert;
+        struct {
+            unsigned int RobIdx;
+        } responseSetExecuted;
+    } data;
+    RobPacketType type;
+};
+
+/** @brief Operations exchanged with the scheduler. */
+enum SchedulerPacketType { RENAME, SCHEDULER, STALL };
+
+/** @brief Message exchanged between the renaming and scheduler components. */
+struct SchedulerPacket {
+    union {
+        InstructionPacket instruction;
+        unsigned int robIndex;
+        unsigned int destination;
+        unsigned int source1;
+        unsigned int source2;
+        bool source1Ready;
+        bool source2Ready;
+    } data;
+    SchedulerPacketType type;
+};
+
 /**
  * @brief Exchanged between the engine and components. It's never ambiguous
  * wether this is a request or response, so it does not need to be a tagged

@@ -20,6 +20,12 @@
 int Renaming::Configure(Config config) {
     if (config.ComponentReference("Fetcher", &this->fetcher, true)) return 1;
 
+    if (config.ComponentReference("Rob", &this->robComponent, true))
+        return 1;
+
+    if (config.ComponentReference("Scheduler", &this->scheduler, true))
+        return 1;
+
     if (config.ComponentReference("Scheduler", &this->scheduler, true)) return 1;
 
     if (config.Integer("numIntPhysicalRegisters",
@@ -35,9 +41,6 @@ int Renaming::Configure(Config config) {
     if (this->numFpPhysicalRegisters < 0)
         return config.Error("numFpPhysicalRegisters", "not > 0");
 
-    if (config.Integer("robSize", (long*)&this->robSize)) return 1;
-    if (this->robSize <= 0) return config.Error("robSize", "not > 0");
-
     this->numMapRegisters = MAP_MAX_SIZE;
     if (this->numIntPhysicalRegisters == 0)
         this->numIntPhysicalRegisters = DEFAULT_INT_PHYSICAL_REGISTERS;
@@ -49,15 +52,14 @@ int Renaming::Configure(Config config) {
         this->numIntPhysicalRegisters + this->numFpPhysicalRegisters;
 
     this->fetcherID = this->fetcher->Connect(0);
+    this->robComponentID = this->robComponent->Connect(1);
+    this->schedulerID = this->scheduler->Connect(1);
     this->schedulerID = this->scheduler->Connect(1);
 
     if (this->intBusyTable.Allocate(this->numIntPhysicalRegisters)) return 1;
     if (this->fpBusyTable.Allocate(this->numFpPhysicalRegisters)) return 1;
     if (this->intFreeTable.Allocate(this->numIntPhysicalRegisters)) return 1;
     if (this->fpFreeTable.Allocate(this->numFpPhysicalRegisters)) return 1;
-    if (this->rob.Allocate(this->robSize)) return 1;
-
-    this->packets.Allocate(0, sizeof(struct RenamingPacket));
 
     /*
      * Sets all registers with free
@@ -105,7 +107,6 @@ unsigned int Renaming::MapRegister(Register reg) {
 }
 
 int Renaming::RenameInstruction(const InstructionPacket packet) {
-    if (this->rob.IsFull()) return 1;
 
     Register rd, rsa, rsb;
     rd = packet.staticInfo->writtenRegsArray[0];
@@ -161,9 +162,23 @@ int Renaming::RenameInstruction(const InstructionPacket packet) {
          */
         this->intFreeTable.ResetBin(newprd);
         this->intBusyTable.SetBin(newprd);
+
+        RobPacket request;
+        request.type = RobRequestInsert;
+        request.data.requestInsert.instruction = packet;
+        request.data.requestInsert.newprd = newprd;
+        request.data.requestInsert.oldprd = oldprd;
+        request.data.requestInsert.spr1 = spr1;
+        request.data.requestInsert.spr2 = spr2;
+        request.data.requestInsert.isFloat = false;
+
+        if (this->robComponent->SendRequest(this->robComponentID, &request) != 0)
+            return 1;
+
+        //deveria enviar para o scheduler tambem
+
         this->mapTable[rd.val] = newprd;
-        
-        //this->rob.Insert(packet, newprd, oldprd, spr1, spr2, false);
+
         return 0;
     }
 
@@ -195,12 +210,11 @@ void Renaming::PacketHandler() {
                     * Check if was possible to allocate an entry in rob or exists
                     * free registers.
                     */
-                    if (!(this->RenameInstruction(packet.data.instruction))) {
+                    if ((this->RenameInstruction(packet.data.instruction))) {
                         SINUCA3_WARNING_PRINTF(
                             "Error Renaming instruction.\n");
                     }
-                    //resolver isso, deveria dar stall 
-
+                    break;
 
                 default:
                     SINUCA3_WARNING_PRINTF(
@@ -210,50 +224,8 @@ void Renaming::PacketHandler() {
     }
 }
 
-void Renaming::RobDispatcher() {
-    int rbx;
-
-    InstructionPacket packet;
-    unsigned int newprd, oldprd, spr1, spr2;
-    bool isFloat, dispatched, executed;
-
-    rbx = this->rob.GetRobFirstInstruction(&packet, &newprd, &oldprd, &spr1,
-                                           &spr2, &isFloat, &dispatched,
-                                           &executed);
-    
-    while (rbx != -1) {
-        if (dispatched == false) {
-            if (isFloat == false) {
-
-                // The operands are ready, dispatch this instruction to
-                // scheduler (rbx, nprd, sr1, sr2, packet)
-                this->rob.DispatchInstruction(rbx);
-
-                SchedulerPacket request;
-                request.data.instruction = packet;
-                request.data.robIndex = rbx;
-                request.data.destination = newprd;
-                request.data.source1 = spr1;
-                request.data.source2 = spr2;
-                request.data.source1Ready = !this->intBusyTable.GetBin(spr1);
-                request.data.source2Ready = !this->intBusyTable.GetBin(spr2);
-
-                if (this->scheduler->SendRequest(this->schedulerID, &request) != 0)
-                    break;
-
-                this->rob.DispatchInstruction(rbx);
-                break;
-            }
-        }
-        rbx = this->rob.GetRobNextInstruction(&packet, &newprd, &oldprd, &spr1,
-                                              &spr2, &isFloat, &dispatched,
-                                              &executed);
-    }
-}
-
 void Renaming::Clock() {
     this->PacketHandler();
-    this->RobDispatcher();
 }
 
 void Renaming::PrintStatistics() {}

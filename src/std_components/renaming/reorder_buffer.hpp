@@ -21,7 +21,6 @@
 #include <cstring>
 
 #include "engine/default_packets.hpp"
-#include "std_components/renaming/rob_component.hpp"
 
 const int defaultBufferSize = MAX_REGISTERS;
 
