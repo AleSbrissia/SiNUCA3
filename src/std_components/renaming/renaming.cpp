@@ -107,10 +107,6 @@ unsigned int Renaming::MapRegister(Register reg) {
     return 0;
 }
 
-/*
- * Travel the mapTable Searching for 'reg', 
- * return the index of the mapTable
- */
 unsigned int Renaming::LookupRegister(Register reg) {
     if (this->mapTable.count(reg.val) > 0)
         return this->mapTable[reg.val];
@@ -118,7 +114,6 @@ unsigned int Renaming::LookupRegister(Register reg) {
     /* The register is not mapped. */
     return this->MapRegister(reg);
 }
-
 
 int Renaming::RenameInstruction(const InstructionPacket packet) {
     const StaticInstructionInfo* info = packet.staticInfo;
@@ -233,6 +228,21 @@ int Renaming::RenameInstruction(const InstructionPacket packet) {
     return 0;
 }
 
+void Renaming::CommitInstruction(unsigned int newprd, unsigned int oldprd,
+                                 bool isFloat) {
+    /* The instruction has no destination, so no register changes. */
+    if (newprd == 0) return;
+
+    if (isFloat) {
+        /* The old value can't be read anymore. */
+        this->fpFreeTable.SetBin(oldprd);
+        /* TODO: do this when the execution finishes. */
+        this->fpBusyTable.ResetBin(newprd);
+    } else {
+        this->intFreeTable.SetBin(oldprd);
+        this->intBusyTable.ResetBin(newprd);
+    }
+}
 
 void Renaming::PacketHandler() {
     /* TODO: Process buffered requests and responses. */
@@ -251,6 +261,8 @@ void Renaming::PacketHandler() {
                             "Error Renaming instruction.\n");
                     }
                     break;
+
+                case ResponseCommit: 
 
                 default:
                     SINUCA3_WARNING_PRINTF(

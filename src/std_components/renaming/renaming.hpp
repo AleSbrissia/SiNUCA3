@@ -34,7 +34,8 @@ const int DEFAULT_INT_PHYSICAL_REGISTERS = 96;
 const int DEFAULT_FP_PHYSICAL_REGISTERS = 64;
 
 enum RenamingPacketType {
-    RequestRenaming
+    RequestRenaming,
+    ResponseCommit
 };
 
 struct RenamingPacket {
@@ -90,6 +91,9 @@ class Renaming : public Component<RenamingPacket> {
      * @return 0 if successful, 1 if the instruction must be retried.
      */
     int RenameInstruction(const InstructionPacket packet);
+
+    void CommitInstruction(unsigned int newprd, unsigned int oldprd,
+                           bool isFloat); 
 
     void PacketHandler();
 
