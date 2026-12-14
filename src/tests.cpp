@@ -33,6 +33,7 @@
 #include <std_components/misc/queue.hpp>
 #include <std_components/predictors/gshare_predictor.hpp>
 #include <std_components/predictors/ras.hpp>
+#include <std_components/renaming/rob_component.hpp>
 #include <utils/map.hpp>
 
 int TestExample() {
@@ -51,6 +52,7 @@ int Test(const char* test) {
     TEST(TestDelayQueue);
     TEST(TestGshare);
     TEST(TestHashMap);
+    TEST(TestRob);
 
     return -1;
 }

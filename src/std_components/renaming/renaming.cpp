@@ -26,8 +26,6 @@ int Renaming::Configure(Config config) {
     if (config.ComponentReference("Scheduler", &this->scheduler, true))
         return 1;
 
-    if (config.ComponentReference("Scheduler", &this->scheduler, true)) return 1;
-
     if (config.Integer("numIntPhysicalRegisters",
                        (long*)&this->numIntPhysicalRegisters))
         return 1;

@@ -119,12 +119,17 @@ struct InstructionPacket {
 
 /** @brief Operations exchanged with the Reorder Buffer component. */
 enum RobPacketType {
-    RobRequestInsert,
-    RobRequestFlush,
-    RobResponseSetExecuted
+    RobRequestInsert,       /**< To the RoB: allocate an entry. */
+    RobRequestFlush,        /**< To the RoB: discard every instruction. */
+    RobResponseSetExecuted, /**< To the RoB: an entry finished executing. */
+    RobResponseInsert,      /**< From the RoB: the entry was allocated. */
+    RobResponseCommit       /**< From the RoB: the entry was committed. */
 };
 
-/** @brief Message exchanged between Renaming and the Reorder Buffer. */
+/**
+ * @brief Message exchanged with the Reorder Buffer.
+ * @details RobRequestFlush carries no data. See RobComponent for the protocol.
+ */
 struct RobPacket {
     union {
         struct {
@@ -138,6 +143,15 @@ struct RobPacket {
         struct {
             unsigned int RobIdx;
         } responseSetExecuted;
+        struct {
+            unsigned int RobIdx;
+        } responseInsert;
+        struct {
+            unsigned int RobIdx;
+            unsigned int newprd;
+            unsigned int oldprd;
+            bool isFloat;
+        } responseCommit;
     } data;
     RobPacketType type;
 };

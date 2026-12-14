@@ -62,7 +62,7 @@ int ReorderBuffer::Dequeue(RobEntry* output) {
 
 int ReorderBuffer::GetFirstElement(RobEntry* output) {
     if (!this->IsEmpty()) {
-        void* memoryAddress = (this->rob) + (this->start * this->robEntrySize);
+        void* memoryAddress = &this->rob[this->start];
         this->ptr = 0;
         memcpy(output, memoryAddress, this->robEntrySize);
 
@@ -75,15 +75,12 @@ int ReorderBuffer::GetFirstElement(RobEntry* output) {
 }
 
 int ReorderBuffer::GetNextElement(RobEntry* output) {
-    if (!this->IsEmpty()) {
-        unsigned int idx = (this->start + this->ptr + 1) % this->robSize;
-        if (idx <= this->occupation) {
-            this->ptr++;
-            void* memoryAddress = (this->rob) + (idx * this->robEntrySize);
-            memcpy(output, memoryAddress, this->robEntrySize);
+    if (this->ptr + 1 < this->occupation) {
+        this->ptr++;
+        unsigned int idx = (this->start + this->ptr) % this->robSize;
+        memcpy(output, &this->rob[idx], this->robEntrySize);
 
-            return idx;
-        }
+        return idx;
     }
 
     memset(output, 0, this->robEntrySize);
@@ -120,8 +117,12 @@ int ReorderBuffer::Allocate(int sizeOfRob) {
     return 0;
 }
 
+/*
+ * Return the index of the RoB for succes 
+ * -1 if it fails 
+*/
 int ReorderBuffer::Insert(RobPacket packet) {
-    if(this->IsFull()) return 1; 
+    if(this->IsFull()) return -1; 
 
     RobEntry newRobEntry;
 
@@ -152,7 +153,8 @@ int ReorderBuffer::GetRobFirstInstruction(InstructionPacket* instruction,
                                           bool* dispatched, bool* executed) {
     RobEntry head;
 
-    if (this->GetFirstElement(&head)) return 1;
+    int idx = this->GetFirstElement(&head);
+    if (idx < 0) return -1;
 
     memcpy(instruction, &head.instruction, sizeof(InstructionPacket));
     (*newprd) = head.newPhysicalRegisterD;
@@ -163,7 +165,7 @@ int ReorderBuffer::GetRobFirstInstruction(InstructionPacket* instruction,
     (*dispatched) = head.dispatched;
     (*executed) = head.executed;
 
-    return (head.valid != 0);
+    return idx;
 }
 
 int ReorderBuffer::GetRobNextInstruction(InstructionPacket* instruction,
@@ -174,7 +176,8 @@ int ReorderBuffer::GetRobNextInstruction(InstructionPacket* instruction,
                                          bool* executed) {
     RobEntry next;
 
-    if (this->GetNextElement(&next)) return 1;
+    int idx = this->GetNextElement(&next);
+    if (idx < 0) return -1;
 
     memcpy(instruction, &next.instruction, sizeof(InstructionPacket));
     (*newprd) = next.newPhysicalRegisterD;
@@ -185,7 +188,7 @@ int ReorderBuffer::GetRobNextInstruction(InstructionPacket* instruction,
     (*dispatched) = next.dispatched;
     (*executed) = next.executed;
 
-    return (next.valid != 0);
+    return idx;
 }
 
 void ReorderBuffer::DispatchInstruction(unsigned int idx) {
@@ -206,4 +209,17 @@ void ReorderBuffer::Commit() {
     if (this->start == this->robSize) {
         this->start = 0;
     }
+}
+
+// Flush incompleto nao restaura o estado anterior 
+void ReorderBuffer::Flush() {
+    for (unsigned int i = 0; i < this->robSize; ++i) {
+        this->rob[i].valid = false;
+        this->rob[i].executed = false;
+    }
+
+    this->ptr = 0;
+    this->start = 0;
+    this->end = 0;
+    this->occupation = 0;
 }

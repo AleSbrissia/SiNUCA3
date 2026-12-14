@@ -96,6 +96,13 @@ class ReorderBuffer {
 
     inline bool IsFull() { return this->occupation == this->robSize; }
     inline bool IsEmpty() { return this->occupation == 0; }
+    inline unsigned int GetOccupation() const { return this->occupation; }
+
+    /**
+     * @brief Index the next inserted instruction will use. Only meaningful if
+     * the RoB is not full.
+     */
+    inline unsigned int GetNextIndex() const { return this->end; }
 
     /**
      * @brief Allocates the structure of a Reorder Buffer.
@@ -170,6 +177,9 @@ class ReorderBuffer {
      * "Head," advancing to the next instruction.
      */
     void Commit();
+
+    /** @brief Discards all instructions, without committing them. */
+    void Flush();
 
     ~ReorderBuffer() {
         this->robSize = 0;
