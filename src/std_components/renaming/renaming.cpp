@@ -18,7 +18,8 @@
 #include "renaming.hpp"
 
 int Renaming::Configure(Config config) {
-    if (config.ComponentReference("Fetcher", &this->fetcher, true)) return 1;
+    if (config.ComponentReference("Fetcher", &this->fetcher, true))
+        return 1;
 
     if (config.ComponentReference("Rob", &this->robComponent, true))
         return 1;
@@ -51,8 +52,7 @@ int Renaming::Configure(Config config) {
 
     this->fetcherID = this->fetcher->Connect(0);
     this->robComponentID = this->robComponent->Connect(1);
-    this->schedulerID = this->scheduler->Connect(1);
-    this->schedulerID = this->scheduler->Connect(1);
+    this->schedulerID = this->scheduler->Connect(2);
 
     if (this->intBusyTable.Allocate(this->numIntPhysicalRegisters)) return 1;
     if (this->fpBusyTable.Allocate(this->numFpPhysicalRegisters)) return 1;
@@ -86,6 +86,7 @@ unsigned int Renaming::MapRegister(Register reg) {
         for (unsigned int i = 1; i < this->numIntPhysicalRegisters; ++i) {
             if (this->intFreeTable.GetBin(i) == 1) {
                 this->intFreeTable.ResetBin(i);
+                this->mapTable[reg.val] = i ;
                 return i;
             }
         }
@@ -93,7 +94,8 @@ unsigned int Renaming::MapRegister(Register reg) {
         for (unsigned int i = 1; i < this->numFpPhysicalRegisters; ++i) {
             if (this->fpFreeTable.GetBin(i) == 1) {
                 this->fpFreeTable.ResetBin(i);
-                return i + this->numIntPhysicalRegisters;
+                this->mapTable[reg.val] = i ;
+                return i;
             }
         }
     }
@@ -101,7 +103,16 @@ unsigned int Renaming::MapRegister(Register reg) {
     SINUCA3_ERROR_PRINTF(
         "O NÚMERO DE REGISTRADORES FÍSICOS NÃO É SUFICIENTE\n");
 
-    exit(1);
+    // é para dar stall nao parar a simulação 
+    return 0;
+}
+
+unsigned int Renaming::LookupRegister(Register reg) {
+    std::map<unsigned short, unsigned int>::iterator it =
+        this->mapTable.find(reg.val);
+    if (it != this->mapTable.end()) return it->second;
+
+    return this->MapRegister(reg);
 }
 
 int Renaming::RenameInstruction(const InstructionPacket packet) {
@@ -111,31 +122,50 @@ int Renaming::RenameInstruction(const InstructionPacket packet) {
     rsa = packet.staticInfo->readRegsArray[0];
     rsb = packet.staticInfo->readRegsArray[1];
 
-    unsigned int spr1, spr2, oldprd, newprd = 0;
+    /*
+     * The instruction may have less than two sources. 
+     * rsa and rsb are only valid when the respective source exists.
+     */
+    const bool hasRsa = packet.staticInfo->numberOfReadRegs >= 1;
+    const bool hasRsb = packet.staticInfo->numberOfReadRegs >= 2;
+
+    if (packet.staticInfo->numberOfReadRegs > 2) {
+        SINUCA3_WARNING_PRINTF(
+            "Instruction %s has %d sources, only the first 2 are renamed.\n",
+            packet.staticInfo->instMnemonic,
+            packet.staticInfo->numberOfReadRegs);
+    }
 
     /*
-     * We are getting the map of the ISA registers used in this instruction
+     * A missing source stays mapped to the physical register 0, which is
+     * reserved and never busy, so it's always seen as ready.
      */
-    if (this->mapTable.find(rsa.val) != this->mapTable.end())
-        spr1 = this->mapTable[rsa.val];
-    else
-        spr1 = MapRegister(rsa);
+    unsigned int spr1 = 0, spr2 = 0, oldprd = 0, newprd = 0;
 
-    if (this->mapTable.find(rsb.val) != this->mapTable.end())
-        spr2 = this->mapTable[rsb.val];
-    else
-        spr2 = MapRegister(rsb);
+    /*
+     * We are getting the map of the ISA registers used in this instruction. For
+     * a register that exists, 0 means that there's no free physical register.
+     */
+    if (hasRsa) {
+        spr1 = this->LookupRegister(rsa);
+        if (spr1 == 0) return 1;
+    }
 
-    if (this->mapTable.find(rd.val) != this->mapTable.end())
-        oldprd = this->mapTable[rd.val];
-    else
-        oldprd = MapRegister(rd);
+    if (hasRsb) {
+        spr2 = this->LookupRegister(rsb);
+        if (spr2 == 0) return 1;
+    }
+
+    oldprd = this->LookupRegister(rd);
+    if (oldprd == 0) return 1;
 
     /*
      * Instruction only uses integer registers
      */
-    if ((rd.isFloat == false) && (rsa.isFloat == false) &&
-        (rsb.isFloat == false)) {
+    if ((rd.isFloat == false) && (!hasRsa || rsa.isFloat == false) &&
+        (!hasRsb || rsb.isFloat == false)) {
+
+        /* Travel into the mapTable and returns a free field */
         for (unsigned int i = 0; i < this->numIntPhysicalRegisters; ++i) {
             if (this->intFreeTable.GetIterator() != 0 &&
                 this->intFreeTable.GetElementIterator() == true) {
@@ -154,13 +184,8 @@ int Renaming::RenameInstruction(const InstructionPacket packet) {
         }
 
         /*
-         * Allocates a new physical register for this instruction.
-         * Set the physical register as busy (the value isn't ready) and not
-         * free.
-         */
-        this->intFreeTable.ResetBin(newprd);
-        this->intBusyTable.SetBin(newprd);
-
+         * Send Pack to RoB
+        */
         RobPacket request;
         request.type = RobRequestInsert;
         request.data.requestInsert.instruction = packet;
@@ -175,6 +200,13 @@ int Renaming::RenameInstruction(const InstructionPacket packet) {
 
         //deveria enviar para o scheduler tambem
 
+        /*
+         * Allocates a new physical register for this instruction.
+         * Set the physical register as busy (the value isn't ready) and not
+         * free.
+         */
+        this->intFreeTable.ResetBin(newprd);
+        this->intBusyTable.SetBin(newprd);
         this->mapTable[rd.val] = newprd;
 
         return 0;
@@ -183,9 +215,49 @@ int Renaming::RenameInstruction(const InstructionPacket packet) {
     /*
      * Instruction only uses floating-point registers
      */
-    if ((rd.isFloat == true) && (rsa.isFloat == true) &&
-        (rsb.isFloat == true)) {
-        // Only integer instructions for now
+    if ((rd.isFloat == true) && (!hasRsa || rsa.isFloat == true) &&
+        (!hasRsb || rsb.isFloat == true)) {
+        
+        /* Travel into the mapTable and returns a free field */
+        for (unsigned int i = 0; i < this->numFpPhysicalRegisters; ++i) {
+            if (this->fpFreeTable.GetIterator() != 0 &&
+                this->fpFreeTable.GetElementIterator() == true) {
+                newprd = this->fpFreeTable.GetIterator();
+                break;
+            }
+
+            this->fpFreeTable.Next();
+        }
+
+        /*
+         * There aren't float registers available.
+         */
+        if (newprd == 0) {
+            return 1;
+        }
+
+        RobPacket request;
+        request.type = RobRequestInsert;
+        request.data.requestInsert.instruction = packet;
+        request.data.requestInsert.newprd = newprd;
+        request.data.requestInsert.oldprd = oldprd;
+        request.data.requestInsert.spr1 = spr1;
+        request.data.requestInsert.spr2 = spr2;
+        request.data.requestInsert.isFloat = true;
+
+        if (this->robComponent->SendRequest(this->robComponentID, &request) != 0)
+            return 1;
+
+        //deveria enviar para o scheduler tambem
+
+        /*
+         * Allocates a new physical register for this instruction.
+         * Set the physical register as busy (the value isn't ready) and not
+         * free.
+         */
+        this->fpFreeTable.ResetBin(newprd);
+        this->fpBusyTable.SetBin(newprd);
+        this->mapTable[rd.val] = newprd;
 
         return 0;
     }
@@ -205,9 +277,9 @@ void Renaming::PacketHandler() {
             switch (packet.type) {
                 case RequestRenaming:
                     /*
-                    * Check if was possible to allocate an entry in rob or exists
-                    * free registers.
-                    */
+                     * Check if was possible to allocate an entry in rob or exists
+                     * free registers.
+                     */
                     if ((this->RenameInstruction(packet.data.instruction))) {
                         SINUCA3_WARNING_PRINTF(
                             "Error Renaming instruction.\n");

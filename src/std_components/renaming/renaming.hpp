@@ -70,7 +70,25 @@ class Renaming : public Component<RenamingPacket> {
     unsigned int numIntPhysicalRegisters;
     unsigned int numFpPhysicalRegisters;
     unsigned int totalPhysicalRegisters;
+
+    /**
+     * @brief Allocates a free physical register and maps reg to it.
+     * @return The physical register, or 0 if there isn't a free one.
+     */
     unsigned int MapRegister(Register reg);
+
+    /**
+     * @brief Gets the physical register mapped to reg, mapping it if needed.
+     * @return The physical register, or 0 if there isn't a free one.
+     */
+    unsigned int LookupRegister(Register reg);
+
+    /**
+     * @brief Renames an instruction and sends it to the RoB.
+     * @details Supports up to 2 sources. A missing source is sent as the
+     * physical register 0, which is reserved and always ready.
+     * @return 0 if successful, 1 if the instruction must be retried.
+     */
     int RenameInstruction(const InstructionPacket packet);
 
     void PacketHandler();
